@@ -1,0 +1,137 @@
+---
+// Política de privacidad de la extensión Precio Real (Chrome Web Store).
+// Fuente: aliexpress-precio-real/docs/privacidad.md — mantener las dos iguales.
+import Base from '../../layouts/Base.astro';
+import { elsewhere } from '../../data/cabinet';
+
+const email = elsewhere.find((l) => l.href.startsWith('mailto:'))!;
+---
+<Base
+  lang="es"
+  title="Precio Real — Política de privacidad"
+  description="Cómo trata los datos la extensión Precio Real: todo ocurre en tu navegador y nada sale de él."
+>
+  <main class="doc">
+    <header>
+      <p class="eyebrow"><a href="/">zumodeia</a> / Precio Real</p>
+      <h1>Política de privacidad</h1>
+      <p class="muted">Última actualización: 28 de noviembre de 2026</p>
+    </header>
+
+    <p class="lead">
+      Precio Real es una extensión para Chrome y navegadores compatibles que muestra, junto a
+      cada precio de AliExpress, cuánto subiría de verdad tu cesta con el envío y las tasas de
+      importación. Todo ocurre en tu navegador.
+    </p>
+
+    <section>
+      <h2>Qué datos usa</h2>
+      <p>Para hacer el cálculo, la extensión lee <strong>en tu navegador</strong> y solo en páginas de <code>aliexpress.com</code>:</p>
+      <ul>
+        <li>los productos que aparecen en la página: identificador, precio y si son Choice o se envían desde la UE;</li>
+        <li>el envío y la tienda de cada producto, que pide a AliExpress con tu propia sesión, como cuando abres la ficha;</li>
+        <li>las líneas de tu cesta: producto, precio, cantidad, si están marcadas y su envío.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Qué guarda</h2>
+      <p>En el almacenamiento local de la extensión (<code>chrome.storage.local</code>):</p>
+      <ul>
+        <li>las reglas de cálculo, si las cambias en la ventana de la extensión;</li>
+        <li>si quieres o no que la extensión haga consultas exactas;</li>
+        <li>una caché del envío de cada producto, que caduca a las 24 horas.</li>
+      </ul>
+      <p>Nada de esto sale de tu equipo.</p>
+    </section>
+
+    <section>
+      <h2>Qué no hace</h2>
+      <ul>
+        <li><strong>No envía datos a ningún servidor</strong>, ni del desarrollador ni de terceros. No tiene servidor.</li>
+        <li>No usa analíticas, cookies propias, publicidad ni rastreo de ningún tipo.</li>
+        <li>No vende, cede ni comparte datos con nadie.</li>
+        <li>No modifica tu cesta ni hace compras: solo lee.</li>
+        <li>No lee nada fuera de <code>aliexpress.com</code>.</li>
+      </ul>
+      <p>
+        Las únicas peticiones de red que provoca son a AliExpress, desde la propia página y con
+        tu sesión, para consultar el envío de los productos y el contenido de tu cesta.
+      </p>
+    </section>
+
+    <section>
+      <h2>Borrar los datos</h2>
+      <p>
+        Al desinstalar la extensión, el navegador borra todo lo que guardó. También puedes pulsar
+        «Restablecer» en la ventana de la extensión para volver a las reglas por defecto.
+      </p>
+    </section>
+
+    <section>
+      <h2>Contacto</h2>
+      <p>Si tienes cualquier duda sobre esta política, escribe a <a href={email.href}><span class="ul">{email.handle}</span></a>.</p>
+    </section>
+
+    <footer class="muted">
+      Precio Real es un proyecto independiente: no está afiliado a AliExpress ni a Alibaba Group,
+      ni patrocinado o aprobado por ellos.
+    </footer>
+  </main>
+</Base>
+
+<style>
+  .doc {
+    max-width: 38rem;
+    margin: 0 auto;
+    padding: clamp(48px, 10vh, 120px) var(--margin) 96px;
+  }
+  .eyebrow {
+    margin: 0 0 20px;
+    color: var(--ink-2);
+    font-size: 0.8125rem;
+  }
+  .eyebrow a { color: inherit; }
+  h1 {
+    margin: 0;
+    font-size: clamp(2rem, 5vw, 2.75rem);
+    font-weight: 560;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+  header .muted { margin: 12px 0 0; }
+  .lead {
+    margin: 40px 0 8px;
+    font-size: 1.125rem;
+    line-height: 1.5;
+    letter-spacing: -0.01em;
+  }
+  section {
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top: 1px solid var(--rule);
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+  p, li { line-height: 1.6; }
+  p { margin: 0 0 12px; }
+  ul { margin: 0 0 12px; padding-left: 1.1em; }
+  li + li { margin-top: 4px; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.875em;
+  }
+  strong { font-weight: 600; }
+  .muted { color: var(--ink-2); }
+  footer {
+    margin-top: 56px;
+    padding-top: 20px;
+    border-top: 1px solid var(--rule);
+    font-size: 0.8125rem;
+    line-height: 1.55;
+  }
+</style>
