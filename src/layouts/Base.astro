@@ -7,15 +7,16 @@ import '../styles/global.css';
 interface Props {
   title: string;
   description: string;
+  lang?: string;
 }
-const { title, description } = Astro.props;
+const { title, description, lang = 'en' } = Astro.props;
 // Canonical always names the release site, so the dev copy never competes with it.
 const RELEASE_SITE = 'https://zumodeia.com';
 const canonical = new URL(Astro.url.pathname, RELEASE_SITE);
 const isRelease = Astro.site?.origin === RELEASE_SITE;
 ---
 <!doctype html>
-<html lang="en">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
