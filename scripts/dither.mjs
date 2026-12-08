@@ -104,6 +104,38 @@ const compositions = {
     ${[30, 40, 47, 54].map((y) => `<circle cx="118" cy="${y}" r="2.5" fill="${c('aegean')}"/>`).join('')}
     ${mono(98, 48, '½', 'charcoal', 12)}`,
 
+  // A narrow dark player: cover, title, progress and play, and the speaker it sends to.
+  spiiik: `
+    <defs>${grad('g', 'red', 'ochre')}</defs>
+    <rect width="160" height="200" fill="url(#g)"/>
+    <rect x="22" y="22" width="80" height="156" rx="5" fill="${c('charcoal')}" stroke="${c('cream')}" stroke-width="1.5"/>
+    <rect x="32" y="32" width="60" height="60" fill="${c('aegean')}"/>
+    <circle cx="62" cy="62" r="16" fill="${c('cream')}"/>
+    <circle cx="62" cy="62" r="4" fill="${c('aegean')}"/>
+    <rect x="32" y="102" width="52" height="3" fill="${c('cream')}"/>
+    <rect x="32" y="110" width="34" height="2" fill="${c('cream')}" opacity=".6"/>
+    <rect x="32" y="124" width="60" height="2" fill="${c('cream')}" opacity=".4"/>
+    <rect x="32" y="123" width="36" height="4" fill="${c('red')}"/>
+    <path d="M56 140 L70 148 L56 156 Z" fill="${c('cream')}"/>
+    <path d="M36 142 V154 M46 142 L38 148 L46 154 Z M88 142 V154 M78 142 L86 148 L78 154 Z" stroke="${c('cream')}" stroke-width="1.5" fill="${c('cream')}"/>
+    <rect x="114" y="120" width="30" height="50" rx="6" fill="${c('charcoal')}"/>
+    <circle cx="129" cy="152" r="9" fill="${c('olive')}"/>
+    <circle cx="129" cy="132" r="3" fill="${c('olive')}"/>
+    ${[10, 18, 26].map((r) => `<path d="M${129 - r} ${110 - r * 0.4} Q129 ${108 - r} ${129 + r} ${110 - r * 0.4}" stroke="${c('charcoal')}" stroke-width="1.5" fill="none"/>`).join('')}`,
+
+  // A product card in a shop grid, and beside its price the tag with what it really adds.
+  'precio-real': `
+    <defs>${grad('g', 'aegean', 'cream')}</defs>
+    <rect width="160" height="200" fill="url(#g)"/>
+    <rect x="26" y="26" width="108" height="148" rx="4" fill="${c('cream')}" stroke="${c('charcoal')}" stroke-width="1.5"/>
+    <rect x="34" y="34" width="92" height="72" fill="${c('olive')}"/>
+    <circle cx="80" cy="70" r="20" fill="${c('ochre')}"/>
+    ${[116, 124].map((y, i) => `<rect x="36" y="${y}" width="${[80, 56][i]}" height="3" fill="${c('charcoal')}" opacity=".5"/>`).join('')}
+    ${mono(36, 146, '4,99 €', 'charcoal', 12)}
+    <path d="M92 136 H130 V156 H92 L86 146 Z" fill="${c('red')}" stroke="${c('charcoal')}" stroke-width="1.5"/>
+    <circle cx="92" cy="146" r="1.8" fill="${c('cream')}"/>
+    ${mono(98, 150, '+6,42', 'cream', 9)}`,
+
   haskarm: `
     <defs><radialGradient id="g" cx=".7" cy=".25" r=".9"><stop offset="0" stop-color="${c('olive')}"/><stop offset="1" stop-color="${c('charcoal')}"/></radialGradient></defs>
     <rect width="160" height="200" fill="url(#g)"/>
