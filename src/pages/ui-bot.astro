@@ -33,8 +33,24 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
 
     <div class="controls">
       <button class="ctl mic" type="button" aria-pressed="false" disabled>Silenciar micro</button>
-      <button class="ctl call" type="button">Llamar</button>
+      <button class="ctl call" type="button">Hablar</button>
     </div>
+
+    <button class="log-toggle" type="button" aria-expanded="false" aria-controls="log">Texto</button>
+    <aside id="log" class="log" aria-label="Conversación en texto" hidden>
+      <header class="log-head">
+        <p>Conversación</p>
+        <button class="log-close" type="button" aria-label="Cerrar conversación">Cerrar</button>
+      </header>
+      <ol class="lines" aria-live="polite">
+        <li class="empty muted">Aquí aparecerá lo que digamos. También puedes escribir.</li>
+      </ol>
+      <form class="write">
+        <label class="sr" for="say">Escribe un mensaje</label>
+        <input id="say" name="say" type="text" autocomplete="off" placeholder="Escribe…" />
+        <button class="ctl" type="submit">Enviar</button>
+      </form>
+    </aside>
 
     <nav class="contact" aria-label="Contacto">
       <a href={email.href}>Email</a>
@@ -129,6 +145,62 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
   .contact a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule); padding: 6px 0; }
   .contact a:hover { border-color: var(--ink); }
 
+  .log-toggle {
+    position: fixed;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    writing-mode: vertical-rl;
+    font: inherit;
+    font-size: 0.8125rem;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--rule);
+    border-right: 0;
+    border-radius: 8px 0 0 8px;
+    padding: 16px 10px;
+    cursor: pointer;
+  }
+  .log-toggle:hover { border-color: var(--ink); }
+  .log {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(380px, 100vw);
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    background: var(--bg);
+    border-left: 1px solid var(--rule);
+    padding: max(var(--margin), env(safe-area-inset-top)) var(--margin) max(var(--margin), env(safe-area-inset-bottom));
+    text-align: left;
+    animation: slide-in 280ms var(--ease);
+    z-index: 2;
+  }
+  .log[hidden] { display: none; }
+  @keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
+  .log-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
+  .log-head p { margin: 0; font-weight: 500; }
+  .log-close { font: inherit; font-size: 0.8125rem; color: var(--ink-2); background: none; border: 0; padding: 8px 0; cursor: pointer; }
+  .log-close:hover { color: var(--ink); }
+  .lines { list-style: none; margin: 0; padding: 16px 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .lines li { max-width: 85%; font-size: 0.875rem; }
+  .lines .agent { align-self: flex-start; border-left: 2px solid var(--bot); padding-left: 10px; }
+  .lines .user { align-self: flex-end; text-align: right; border-right: 2px solid var(--user); padding-right: 10px; }
+  .lines .empty { font-size: 0.8125rem; }
+  .write { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  .write input {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    font-size: 1rem; /* 16px: no zoom on iOS */
+    color: var(--ink);
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    padding: 8px 14px;
+  }
+  .write input:focus { outline: none; border-color: var(--ink); }
+
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   @media (prefers-reduced-motion: reduce) {
@@ -137,7 +209,7 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
 </style>
 
 <script>
-  import { VoiceConversation } from '@elevenlabs/client';
+  import { VoiceConversation, stripAudioTags } from '@elevenlabs/client';
 
   const root = document.querySelector<HTMLElement>('.bot')!;
   const orb = root.querySelector<HTMLButtonElement>('.orb')!;
@@ -146,6 +218,12 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
   const said = root.querySelector<HTMLElement>('.said')!;
   const micBtn = root.querySelector<HTMLButtonElement>('.mic')!;
   const callBtn = root.querySelector<HTMLButtonElement>('.call')!;
+  const logToggle = root.querySelector<HTMLButtonElement>('.log-toggle')!;
+  const logPanel = root.querySelector<HTMLElement>('.log')!;
+  const logClose = root.querySelector<HTMLButtonElement>('.log-close')!;
+  const lines = root.querySelector<HTMLOListElement>('.lines')!;
+  const write = root.querySelector<HTMLFormElement>('.write')!;
+  const input = write.querySelector<HTMLInputElement>('input')!;
   const agentId = root.dataset.agent ?? '';
   const intro = root.dataset.intro ?? '';
 
@@ -157,7 +235,38 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     speaking: 'Hablando',
   };
   let state: State = 'idle';
-  type Session = { stop: () => void; mute: (muted: boolean) => void };
+  type Session = {
+    stop: () => void;
+    mute: (muted: boolean) => void;
+    send: (text: string) => void;
+    activity: () => void;
+  };
+
+  // The transcript lives only in this page: reload and it's gone.
+  type Line = { role: 'user' | 'agent'; text: string };
+  const transcript: Line[] = [];
+  let typed = ''; // last typed message, so the agent echoing it back isn't shown twice
+
+  function addLine(role: Line['role'], raw: string) {
+    const text = (role === 'agent' ? stripAudioTags(raw) : raw).trim();
+    if (!text) return;
+    if (role === 'user' && text === typed) return void (typed = '');
+    transcript.push({ role, text });
+    said.textContent = text;
+    lines.querySelector('.empty')?.remove();
+    const li = document.createElement('li');
+    li.className = role;
+    li.textContent = text;
+    lines.append(li);
+    lines.scrollTop = lines.scrollHeight;
+  }
+
+  function setLogOpen(open: boolean) {
+    logPanel.hidden = !open;
+    logToggle.hidden = open;
+    logToggle.setAttribute('aria-expanded', String(open));
+    (open ? input : logToggle).focus();
+  }
   let session: Session | null = null;
   let muted = false;
   let attempt = 0; // bumped on hang-up, so a call that finishes connecting afterwards is dropped
@@ -170,7 +279,7 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     const live = next !== 'idle';
     orb.setAttribute('aria-pressed', String(live));
     label.textContent = live ? 'Terminar conversación' : 'Empezar conversación';
-    callBtn.textContent = live ? 'Colgar' : 'Llamar';
+    callBtn.textContent = live ? 'Colgar' : 'Hablar';
     callBtn.classList.toggle('live', live);
     micBtn.disabled = !live;
   }
@@ -213,7 +322,7 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
         lastHeard = performance.now(); // the clock starts when the agent stops talking
         setState(mode === 'speaking' ? 'speaking' : 'listening');
       },
-      onMessage: ({ message }) => (said.textContent = message),
+      onMessage: ({ message, role }) => addLine(role, message),
       onDisconnect: () => end(),
       onError: (m) => console.error('[ui-bot]', m),
     });
@@ -235,6 +344,14 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
         convo.endSession();
       },
       mute: (m) => convo.setMicMuted(m),
+      send: (t) => {
+        lastHeard = performance.now();
+        convo.sendUserMessage(t);
+      },
+      activity: () => {
+        lastHeard = performance.now();
+        convo.sendUserActivity();
+      },
     };
   }
 
@@ -259,7 +376,7 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     u.lang = 'es-ES';
     u.onend = () => state !== 'idle' && setState('listening');
     setState('speaking');
-    said.textContent = intro;
+    addLine('agent', intro);
     speechSynthesis.speak(u);
 
     const stopLoop = loop(() => (state === 'speaking' ? voiceLevel() : micLevel()));
@@ -271,6 +388,8 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
         ctx.close();
       },
       mute: (m) => mic.getAudioTracks().forEach((t) => (t.enabled = !m)),
+      send: () => setTimeout(() => addLine('agent', 'Esto es una demo: aún no tengo agente conectado.'), 500),
+      activity: () => {},
     };
   }
 
@@ -278,6 +397,7 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     attempt++;
     session?.stop();
     session = null;
+    said.textContent = '';
     setMuted(false);
     setState('idle');
   }
@@ -300,6 +420,21 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
       status.textContent = 'Necesito permiso para usar el micrófono';
     }
   }
+
+  write.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    addLine('user', text);
+    typed = text;
+    if (!session && state === 'idle') await toggleCall();
+    session?.send(text);
+  });
+  input.addEventListener('input', () => session?.activity());
+  logToggle.addEventListener('click', () => setLogOpen(true));
+  logClose.addEventListener('click', () => setLogOpen(false));
+  logPanel.addEventListener('keydown', (e) => e.key === 'Escape' && setLogOpen(false));
 
   orb.addEventListener('click', toggleCall);
   callBtn.addEventListener('click', toggleCall);
