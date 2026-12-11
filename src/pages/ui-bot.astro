@@ -1,0 +1,223 @@
+---
+// PoC: the whole site as one voice conversation. Agent config lives in src/data/ui-bot.ts.
+import Base from '../layouts/Base.astro';
+import { profile, links } from '../data/site';
+import { agentId, firstMessage } from '../data/ui-bot';
+
+const email = links.find((l) => l.href.startsWith('mailto:'))!;
+const cv = links.find((l) => l.href.endsWith('.pdf'))!;
+const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.label));
+---
+<Base lang="es" title="Daniel Fenoll — Habla conmigo" description="Habla con Daniel Fenoll, ingeniero de software y diseñador en Alicante. Con su voz.">
+  <main class="bot" data-agent={agentId} data-intro={firstMessage}>
+    <header class="who">
+      <p class="name">{profile.name}</p>
+      <p class="muted">Senior software engineer y diseñador en Alicante. Construyo TUI Archive en Rust, Python y AWS, y cuido una huerta en la terraza.</p>
+    </header>
+
+    <button class="orb" type="button" aria-pressed="false" aria-describedby="status">
+      <span class="ring" aria-hidden="true"></span>
+      <span class="core" aria-hidden="true"></span>
+      <span class="sr">Empezar conversación</span>
+    </button>
+
+    <p id="status" class="status" aria-live="polite">Toca el círculo para hablar</p>
+    <p class="said muted" aria-live="polite"></p>
+
+    <nav class="contact" aria-label="Contacto">
+      <a href={email.href}>Email</a>
+      <a href={cv.href} target="_blank" rel="noopener">CV</a>
+      {elsewhere.map((l) => <a href={l.href} target="_blank" rel="me noopener">{l.label}</a>)}
+    </nav>
+  </main>
+</Base>
+
+<style>
+  .bot {
+    --bot: #c95a40; /* terracotta: the agent speaks */
+    --user: #3f7f8c; /* sea: your microphone */
+    --level: 0;
+    --tone: var(--ink-2);
+    min-height: 100svh;
+    display: grid;
+    grid-template-rows: auto 1fr auto auto auto;
+    justify-items: center;
+    gap: 16px;
+    padding: max(var(--margin), env(safe-area-inset-top)) var(--margin) max(var(--margin), env(safe-area-inset-bottom));
+    text-align: center;
+  }
+  .bot[data-state='speaking'] { --tone: var(--bot); }
+  .bot[data-state='listening'] { --tone: var(--user); }
+
+  .who { max-width: 34ch; }
+  .name { margin: 0 0 4px; font-weight: 500; }
+  .who .muted { margin: 0; text-wrap: balance; }
+
+  .orb {
+    align-self: center;
+    position: relative;
+    width: min(56vw, 280px);
+    aspect-ratio: 1;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    border-radius: 50%;
+    touch-action: manipulation;
+  }
+  .orb:focus-visible { outline: 1px solid var(--ink); outline-offset: 12px; }
+  .core,
+  .ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    transition: background-color 400ms var(--ease), border-color 400ms var(--ease), opacity 400ms var(--ease);
+  }
+  .core {
+    background: var(--tone);
+    opacity: calc(0.25 + var(--level) * 0.75);
+    transform: scale(calc(0.72 + var(--level) * 0.28));
+  }
+  .ring {
+    border: 1px solid var(--tone);
+    transform: scale(calc(1 + var(--level) * 0.18));
+    opacity: calc(0.35 + var(--level) * 0.65);
+  }
+  .bot[data-state='idle'] .core,
+  .bot:not([data-state]) .core { animation: breathe 4s var(--ease) infinite alternate; }
+  .bot[data-state='connecting'] .ring { animation: breathe 1s ease-in-out infinite alternate; }
+  @keyframes breathe { from { transform: scale(0.7); } to { transform: scale(0.76); } }
+
+  .status { margin: 0; font-size: 0.8125rem; letter-spacing: 0.02em; color: var(--tone); transition: color 400ms var(--ease); }
+  .said { margin: 0; min-height: 2.9em; max-width: 42ch; font-size: 0.8125rem; text-wrap: balance; }
+
+  .contact { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; }
+  .contact a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule); padding: 6px 0; }
+  .contact a:hover { border-color: var(--ink); }
+
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .core, .ring { animation: none !important; }
+  }
+</style>
+
+<script>
+  import { VoiceConversation } from '@elevenlabs/client';
+
+  const root = document.querySelector<HTMLElement>('.bot')!;
+  const orb = root.querySelector<HTMLButtonElement>('.orb')!;
+  const label = orb.querySelector<HTMLElement>('.sr')!;
+  const status = root.querySelector<HTMLElement>('.status')!;
+  const said = root.querySelector<HTMLElement>('.said')!;
+  const agentId = root.dataset.agent ?? '';
+  const intro = root.dataset.intro ?? '';
+
+  type State = 'idle' | 'connecting' | 'listening' | 'speaking';
+  const text: Record<State, string> = {
+    idle: 'Toca el círculo para hablar',
+    connecting: 'Conectando…',
+    listening: 'Te escucho',
+    speaking: 'Hablando',
+  };
+  let state: State = 'idle';
+  let stop: (() => void) | null = null;
+  let level = 0;
+
+  function setState(next: State) {
+    state = next;
+    root.dataset.state = next;
+    status.textContent = text[next];
+    const live = next !== 'idle';
+    orb.setAttribute('aria-pressed', String(live));
+    label.textContent = live ? 'Terminar conversación' : 'Empezar conversación';
+  }
+
+  // Smooth the raw 0–1 volume so the circle moves like a voice, not a meter.
+  function loop(read: () => number) {
+    let raf = 0;
+    const tick = () => {
+      const target = Math.min(1, read() * 1.6);
+      level += (target - level) * (target > level ? 0.35 : 0.12);
+      root.style.setProperty('--level', level.toFixed(3));
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => {
+      cancelAnimationFrame(raf);
+      level = 0;
+      root.style.setProperty('--level', '0');
+    };
+  }
+
+  async function startAgent() {
+    const convo = await VoiceConversation.startSession({
+      agentId,
+      connectionType: 'webrtc',
+      onModeChange: ({ mode }) => setState(mode === 'speaking' ? 'speaking' : 'listening'),
+      onMessage: ({ message }) => (said.textContent = message),
+      onDisconnect: () => end(),
+      onError: (m) => console.error('[ui-bot]', m),
+    });
+    setState('listening');
+    const stopLoop = loop(() => (state === 'speaking' ? convo.getOutputVolume() : convo.getInputVolume()));
+    return () => {
+      stopLoop();
+      convo.endSession();
+    };
+  }
+
+  // No agent configured: the mic drives the circle, the browser voice reads the intro.
+  async function startDemo() {
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new AudioContext();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    ctx.createMediaStreamSource(mic).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    const micLevel = () => {
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += ((v - 128) / 128) ** 2;
+      return Math.sqrt(sum / buf.length) * 4;
+    };
+    const t0 = performance.now();
+    const voiceLevel = () => 0.45 + 0.35 * Math.abs(Math.sin((performance.now() - t0) / 140));
+
+    const u = new SpeechSynthesisUtterance(intro + ' Esto es una demo: el agente aún no está conectado.');
+    u.lang = 'es-ES';
+    u.onend = () => state !== 'idle' && setState('listening');
+    setState('speaking');
+    said.textContent = intro;
+    speechSynthesis.speak(u);
+
+    const stopLoop = loop(() => (state === 'speaking' ? voiceLevel() : micLevel()));
+    return () => {
+      stopLoop();
+      speechSynthesis.cancel();
+      mic.getTracks().forEach((t) => t.stop());
+      ctx.close();
+    };
+  }
+
+  function end() {
+    stop?.();
+    stop = null;
+    setState('idle');
+  }
+
+  orb.addEventListener('click', async () => {
+    if (state !== 'idle') return end();
+    setState('connecting');
+    said.textContent = '';
+    try {
+      stop = await (agentId ? startAgent() : startDemo());
+    } catch (err) {
+      console.error('[ui-bot]', err);
+      end();
+      status.textContent = 'Necesito permiso para usar el micrófono';
+    }
+  });
+
+  setState('idle');
+</script>

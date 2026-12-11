@@ -31,6 +31,8 @@ jobs:
       - run: npm run build
         env:
           SITE: ${{ github.ref_name == 'main' && 'https://zumodeia.com' || 'https://f-n-ll.github.io' }}
+          # public ElevenLabs agent for /ui-bot; unset → the page runs its demo
+          PUBLIC_ELEVENLABS_AGENT_ID: ${{ vars.ELEVENLABS_AGENT_ID }}
       - uses: actions/upload-artifact@v4
         with:
           name: site

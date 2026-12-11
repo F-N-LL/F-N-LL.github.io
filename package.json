@@ -12,6 +12,7 @@
     "astro": "astro"
   },
   "dependencies": {
+    "@elevenlabs/client": "^1.40.1",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource/dotgothic16": "^5.3.0",
     "astro": "^7.3.5",
