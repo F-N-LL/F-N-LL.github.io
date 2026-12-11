@@ -313,11 +313,14 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
   const SILENCE_LIMIT_MS = 20_000;
   const VOICE_THRESHOLD = 0.06;
 
-  async function startAgent(): Promise<Session> {
+  // silent: the visitor opened with a typed message, so skip the greeting and answer that instead.
+  // Needs Security → Overrides → "First message" enabled on the agent.
+  async function startAgent(silent: boolean): Promise<Session> {
     let lastHeard = performance.now();
     const convo = await VoiceConversation.startSession({
       agentId,
       connectionType: 'webrtc',
+      ...(silent ? { overrides: { agent: { firstMessage: '' } } } : {}),
       onModeChange: ({ mode }) => {
         lastHeard = performance.now(); // the clock starts when the agent stops talking
         setState(mode === 'speaking' ? 'speaking' : 'listening');
@@ -402,13 +405,13 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     setState('idle');
   }
 
-  async function toggleCall() {
+  async function toggleCall(silent = false) {
     if (state !== 'idle') return end();
     setState('connecting');
     said.textContent = '';
     const mine = ++attempt;
     try {
-      const started = await (agentId ? startAgent() : startDemo());
+      const started = await (agentId ? startAgent(silent) : startDemo());
       if (mine !== attempt) {
         started.stop();
         return setState('idle');
@@ -428,7 +431,7 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     input.value = '';
     addLine('user', text);
     typed = text;
-    if (!session && state === 'idle') await toggleCall();
+    if (!session && state === 'idle') await toggleCall(true);
     session?.send(text);
   });
   input.addEventListener('input', () => session?.activity());
@@ -436,8 +439,8 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
   logClose.addEventListener('click', () => setLogOpen(false));
   logPanel.addEventListener('keydown', (e) => e.key === 'Escape' && setLogOpen(false));
 
-  orb.addEventListener('click', toggleCall);
-  callBtn.addEventListener('click', toggleCall);
+  orb.addEventListener('click', () => toggleCall());
+  callBtn.addEventListener('click', () => toggleCall());
   micBtn.addEventListener('click', () => setMuted(!muted));
 
   setState('idle');
