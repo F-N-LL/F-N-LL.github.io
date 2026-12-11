@@ -423,16 +423,24 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     const t0 = performance.now();
     const voiceLevel = () => 0.45 + 0.35 * Math.abs(Math.sin((performance.now() - t0) / 140));
 
-    const u = new SpeechSynthesisUtterance(intro + ' Esto es la demo, con la voz del navegador.');
+    // Some systems (Linux without speech-dispatcher voices) have no browser voice at all:
+    // then nothing plays and onend never fires, so the circle "speaks" for the text's length and moves on.
+    const line = intro + ' Esto es la demo, con la voz del navegador.';
+    const toListening = () => state === 'speaking' && setState('listening');
+    const u = new SpeechSynthesisUtterance(line);
     u.lang = 'es-ES';
-    u.onend = () => state !== 'idle' && setState('listening');
+    u.voice = speechSynthesis.getVoices().find((v) => v.lang.startsWith('es')) ?? null;
+    u.onend = toListening;
     setState('speaking');
     addLine('agent', intro);
     speechSynthesis.speak(u);
+    // a real voice ends with onend; a silent one is let go after roughly the time it would take
+    const fallback = setTimeout(() => !speechSynthesis.speaking && toListening(), Math.min(8000, line.length * 60));
 
     const stopLoop = loop(() => (state === 'speaking' ? voiceLevel() : micLevel()));
     return {
       stop: () => {
+        clearTimeout(fallback);
         stopLoop();
         speechSynthesis.cancel();
         mic.getTracks().forEach((t) => t.stop());
