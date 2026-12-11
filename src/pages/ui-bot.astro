@@ -315,20 +315,47 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
 
   // silent: the visitor opened with a typed message, so skip the greeting and answer that instead.
   // Needs Security → Overrides → "First message" enabled on the agent.
+  // If the agent refuses the override, the server drops the call within a second or so;
+  // fall back to a normal start (with greeting) so typing still works.
+  const OVERRIDE_GRACE_MS = 2000;
+
   async function startAgent(silent: boolean): Promise<Session> {
+    if (!silent) return connectAgent(false);
+    try {
+      return await connectAgent(true);
+    } catch (err) {
+      console.warn('[ui-bot] start without greeting refused, retrying with it', err);
+      return connectAgent(false);
+    }
+  }
+
+  async function connectAgent(silent: boolean): Promise<Session> {
     let lastHeard = performance.now();
+    let refuse: ((reason: unknown) => void) | null = null; // set only during the grace window
+    let refused = false; // once refused, this session's late events must not touch the page
     const convo = await VoiceConversation.startSession({
       agentId,
       connectionType: 'webrtc',
       ...(silent ? { overrides: { agent: { firstMessage: '' } } } : {}),
       onModeChange: ({ mode }) => {
+        if (refused) return;
         lastHeard = performance.now(); // the clock starts when the agent stops talking
         setState(mode === 'speaking' ? 'speaking' : 'listening');
       },
-      onMessage: ({ message, role }) => addLine(role, message),
-      onDisconnect: () => end(),
-      onError: (m) => console.error('[ui-bot]', m),
+      onMessage: ({ message, role }) => !refused && addLine(role, message),
+      onDisconnect: () => (refuse ? refuse('disconnected') : !refused && end()),
+      onError: (m) => (refuse ? refuse(m) : !refused && console.error('[ui-bot]', m)),
     });
+    if (silent) {
+      await new Promise<void>((resolve, reject) => {
+        refuse = reject;
+        setTimeout(resolve, OVERRIDE_GRACE_MS);
+      }).finally(() => (refuse = null)).catch((err) => {
+        refused = true;
+        convo.endSession();
+        throw err;
+      });
+    }
     setState('listening');
     const stopLoop = loop(() => (state === 'speaking' ? convo.getOutputVolume() : muted ? 0 : convo.getInputVolume()));
     const watch = setInterval(() => {
