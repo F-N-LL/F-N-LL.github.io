@@ -3,16 +3,23 @@
 import Base from '../layouts/Base.astro';
 import { profile, links } from '../data/site';
 import { agentId, firstMessage } from '../data/ui-bot';
+import { specimens } from '../data/cabinet';
 
 const email = links.find((l) => l.href.startsWith('mailto:'))!;
 const cv = links.find((l) => l.href.endsWith('.pdf'))!;
+const amonDin = specimens.find((s) => s.slug === 'amon-din')!;
 const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.label));
 ---
 <Base lang="es" title="Daniel Fenoll — Habla conmigo" description="Habla con Daniel Fenoll, ingeniero de software y diseñador en Alicante. Con su voz.">
   <main class="bot" data-agent={agentId} data-intro={firstMessage}>
     <header class="who">
       <p class="name">{profile.name}</p>
-      <p class="muted">Senior software engineer y diseñador en Alicante. Construyo TUI Archive en Rust, Python y AWS, y cuido una huerta en la terraza.</p>
+      <p class="muted">
+        Senior software engineer en España.{' '}
+        <a href={cv.href} target="_blank" rel="noopener">Construyo TUI Archive</a> en Rust, Python y AWS, para gestionar +300M de docs,{' '}
+        <a href={amonDin.href} target="_blank" rel="noopener">detecto meteoritos desde casa</a>{' '}
+        y cuido una huerta en la terraza.
+      </p>
     </header>
 
     <button class="orb" type="button" aria-pressed="false" aria-describedby="status">
@@ -23,6 +30,11 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
 
     <p id="status" class="status" aria-live="polite">Toca el círculo para hablar</p>
     <p class="said muted" aria-live="polite"></p>
+
+    <div class="controls">
+      <button class="ctl mic" type="button" aria-pressed="false" disabled>Silenciar micro</button>
+      <button class="ctl call" type="button">Llamar</button>
+    </div>
 
     <nav class="contact" aria-label="Contacto">
       <a href={email.href}>Email</a>
@@ -40,7 +52,7 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     --tone: var(--ink-2);
     min-height: 100svh;
     display: grid;
-    grid-template-rows: auto 1fr auto auto auto;
+    grid-template-rows: auto 1fr auto auto auto auto;
     justify-items: center;
     gap: 16px;
     padding: max(var(--margin), env(safe-area-inset-top)) var(--margin) max(var(--margin), env(safe-area-inset-bottom));
@@ -52,6 +64,28 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
   .who { max-width: 34ch; }
   .name { margin: 0 0 4px; font-weight: 500; }
   .who .muted { margin: 0; text-wrap: balance; }
+  .who a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule); }
+  .who a:hover { border-color: var(--ink); }
+
+  .controls { display: flex; gap: 8px; }
+  .ctl {
+    font: inherit;
+    font-size: 0.8125rem;
+    color: var(--ink);
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    padding: 8px 16px;
+    min-height: 40px;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: border-color 200ms var(--ease), background-color 200ms var(--ease), color 200ms var(--ease);
+  }
+  .ctl:hover:not(:disabled) { border-color: var(--ink); }
+  .ctl:focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
+  .ctl:disabled { color: var(--ink-2); opacity: 0.5; cursor: default; }
+  .mic[aria-pressed='true'] { border-color: var(--user); color: var(--user); }
+  .call.live { background: var(--bot); border-color: var(--bot); color: #fff; }
 
   .orb {
     align-self: center;
@@ -110,6 +144,8 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
   const label = orb.querySelector<HTMLElement>('.sr')!;
   const status = root.querySelector<HTMLElement>('.status')!;
   const said = root.querySelector<HTMLElement>('.said')!;
+  const micBtn = root.querySelector<HTMLButtonElement>('.mic')!;
+  const callBtn = root.querySelector<HTMLButtonElement>('.call')!;
   const agentId = root.dataset.agent ?? '';
   const intro = root.dataset.intro ?? '';
 
@@ -121,16 +157,30 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     speaking: 'Hablando',
   };
   let state: State = 'idle';
-  let stop: (() => void) | null = null;
+  type Session = { stop: () => void; mute: (muted: boolean) => void };
+  let session: Session | null = null;
+  let muted = false;
+  let attempt = 0; // bumped on hang-up, so a call that finishes connecting afterwards is dropped
   let level = 0;
 
   function setState(next: State) {
     state = next;
     root.dataset.state = next;
-    status.textContent = text[next];
+    status.textContent = muted && next === 'listening' ? 'Micro silenciado' : text[next];
     const live = next !== 'idle';
     orb.setAttribute('aria-pressed', String(live));
     label.textContent = live ? 'Terminar conversación' : 'Empezar conversación';
+    callBtn.textContent = live ? 'Colgar' : 'Llamar';
+    callBtn.classList.toggle('live', live);
+    micBtn.disabled = !live;
+  }
+
+  function setMuted(next: boolean) {
+    muted = next;
+    session?.mute(next);
+    micBtn.setAttribute('aria-pressed', String(next));
+    micBtn.textContent = next ? 'Activar micro' : 'Silenciar micro';
+    if (state === 'listening') setState('listening');
   }
 
   // Smooth the raw 0–1 volume so the circle moves like a voice, not a meter.
@@ -154,7 +204,7 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
   const SILENCE_LIMIT_MS = 20_000;
   const VOICE_THRESHOLD = 0.06;
 
-  async function startAgent() {
+  async function startAgent(): Promise<Session> {
     let lastHeard = performance.now();
     const convo = await VoiceConversation.startSession({
       agentId,
@@ -168,24 +218,28 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
       onError: (m) => console.error('[ui-bot]', m),
     });
     setState('listening');
-    const stopLoop = loop(() => (state === 'speaking' ? convo.getOutputVolume() : convo.getInputVolume()));
+    const stopLoop = loop(() => (state === 'speaking' ? convo.getOutputVolume() : muted ? 0 : convo.getInputVolume()));
     const watch = setInterval(() => {
       const now = performance.now();
-      if (state === 'speaking' || convo.getInputVolume() > VOICE_THRESHOLD) lastHeard = now;
+      // muted counts as silence: a muted, forgotten tab hangs up too
+      if (state === 'speaking' || (!muted && convo.getInputVolume() > VOICE_THRESHOLD)) lastHeard = now;
       else if (now - lastHeard > SILENCE_LIMIT_MS) {
         end();
         status.textContent = 'Colgué tras 20 s de silencio. Toca para volver.';
       }
     }, 250);
-    return () => {
-      clearInterval(watch);
-      stopLoop();
-      convo.endSession();
+    return {
+      stop: () => {
+        clearInterval(watch);
+        stopLoop();
+        convo.endSession();
+      },
+      mute: (m) => convo.setMicMuted(m),
     };
   }
 
   // No agent configured: the mic drives the circle, the browser voice reads the intro.
-  async function startDemo() {
+  async function startDemo(): Promise<Session> {
     const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
     const ctx = new AudioContext();
     const analyser = ctx.createAnalyser();
@@ -209,32 +263,47 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     speechSynthesis.speak(u);
 
     const stopLoop = loop(() => (state === 'speaking' ? voiceLevel() : micLevel()));
-    return () => {
-      stopLoop();
-      speechSynthesis.cancel();
-      mic.getTracks().forEach((t) => t.stop());
-      ctx.close();
+    return {
+      stop: () => {
+        stopLoop();
+        speechSynthesis.cancel();
+        mic.getTracks().forEach((t) => t.stop());
+        ctx.close();
+      },
+      mute: (m) => mic.getAudioTracks().forEach((t) => (t.enabled = !m)),
     };
   }
 
   function end() {
-    stop?.();
-    stop = null;
+    attempt++;
+    session?.stop();
+    session = null;
+    setMuted(false);
     setState('idle');
   }
 
-  orb.addEventListener('click', async () => {
+  async function toggleCall() {
     if (state !== 'idle') return end();
     setState('connecting');
     said.textContent = '';
+    const mine = ++attempt;
     try {
-      stop = await (agentId ? startAgent() : startDemo());
+      const started = await (agentId ? startAgent() : startDemo());
+      if (mine !== attempt) {
+        started.stop();
+        return setState('idle');
+      }
+      session = started;
     } catch (err) {
       console.error('[ui-bot]', err);
       end();
       status.textContent = 'Necesito permiso para usar el micrófono';
     }
-  });
+  }
+
+  orb.addEventListener('click', toggleCall);
+  callBtn.addEventListener('click', toggleCall);
+  micBtn.addEventListener('click', () => setMuted(!muted));
 
   setState('idle');
 </script>
