@@ -318,6 +318,7 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
   // If the agent refuses the override, the server drops the call within a second or so;
   // fall back to a normal start (with greeting) so typing still works.
   const OVERRIDE_GRACE_MS = 2000;
+  const UNAVAILABLE = 'Ahora mismo no puedo hablar. Escríbeme por email.';
 
   async function startAgent(silent: boolean): Promise<Session> {
     if (!silent) return connectAgent(false);
@@ -343,7 +344,12 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
         setState(mode === 'speaking' ? 'speaking' : 'listening');
       },
       onMessage: ({ message, role }) => !refused && addLine(role, message),
-      onDisconnect: () => (refuse ? refuse('disconnected') : !refused && end()),
+      onDisconnect: ({ reason }) => {
+        if (refuse) return refuse('disconnected');
+        if (refused) return;
+        end();
+        if (reason === 'error') status.textContent = UNAVAILABLE;
+      },
       onError: (m) => (refuse ? refuse(m) : !refused && console.error('[ui-bot]', m)),
     });
     if (silent) {
@@ -447,7 +453,8 @@ const elsewhere = links.filter((l) => ['GitHub', 'LinkedIn', 'X'].includes(l.lab
     } catch (err) {
       console.error('[ui-bot]', err);
       end();
-      status.textContent = 'Necesito permiso para usar el micrófono';
+      const micDenied = err instanceof DOMException && err.name === 'NotAllowedError';
+      status.textContent = micDenied ? 'Necesito permiso para usar el micrófono' : UNAVAILABLE;
     }
   }
 
