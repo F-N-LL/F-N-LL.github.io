@@ -183,6 +183,18 @@ const compositions = {
     <rect x="28" y="146" width="104" height="10" fill="none" stroke="${c('charcoal')}" stroke-width="1.5"/>
     <path d="M100 120 l0 18 l5 -5 l4 8 l3 -1.5 l-4 -8 l7 0 z" fill="${c('charcoal')}"/>`,
 
+  // An open notebook with a pencil across it: shared notes.
+  notas: `
+    <defs>${grad('g', 'ochre', 'red')}</defs>
+    <rect width="160" height="200" fill="url(#g)"/>
+    <rect x="34" y="32" width="96" height="136" fill="${c('charcoal')}"/>
+    <rect x="40" y="28" width="92" height="134" fill="${c('cream')}" stroke="${c('charcoal')}" stroke-width="2"/>
+    ${[44, 64, 84, 104, 124, 144].map((y) => `<circle cx="40" cy="${y}" r="3.5" fill="${c('charcoal')}"/>`).join('')}
+    <rect x="54" y="44" width="50" height="6" fill="${c('charcoal')}"/>
+    ${[64, 78, 92, 106].map((y, i) => `<rect x="54" y="${y}" width="${[66, 58, 64, 36][i]}" height="3" fill="${c('aegean')}"/>`).join('')}
+    <path d="M86 146 L92 130 L128 94 L138 104 L102 140 Z" fill="${c('ochre')}" stroke="${c('charcoal')}" stroke-width="2"/>
+    <path d="M86 146 L89 138 L94 143 Z" fill="${c('charcoal')}"/>`,
+
   // An hourglass: efficiency.
   eficiencia: `
     <defs>${grad('g', 'cream', 'ochre')}</defs>
