@@ -9,6 +9,7 @@ Personal site of Daniel Fenoll. Modern fresco × Famicom. Built with Astro, depl
 
 Work on `dev`, check it on f-n-ll.github.io, then merge `dev` → `main` to release.
 
+- Shared notes at `/notas` are not built here: CloudFront passes `/notas*` and `/_next/static/*` to the notas-voz app on Vercel (`infra/site.yml`)
 - Content: `src/data/site.ts`
 - Pixel art: `src/data/sprites.ts`
 - Palette and type: `src/styles/global.css`

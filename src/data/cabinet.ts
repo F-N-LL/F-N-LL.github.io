@@ -33,7 +33,7 @@ export const flow: { section: string; slugs: string[] }[] = [
   { section: 'Experience', slugs: ['tui', 'immune', 'afconsulting', 'fibsen', 'nuclio', 'mitx', 'uv', 'uned', 'sfl', 'caritas'] },
   { section: 'Garden', slugs: ['tomatoes', 'eggplant', 'zucchini', 'pepper', 'leek', 'lemon', 'workbench', 'drawings'] },
   { section: 'Gallery', slugs: ['pyrenees', 'moth', 'sketch-montgo', 'sketch-lemon'] },
-  { section: 'Posts', slugs: ['ui-ai', 'eficiencia', 'siglo-xx'] },
+  { section: 'Posts', slugs: ['notas', 'ui-ai', 'eficiencia', 'siglo-xx'] },
 ];
 
 // Things that only exist in the desktop's worlds: doors between them, and
@@ -170,6 +170,17 @@ export const specimens: Specimen[] = [
     href: 'https://github.com/F-N-LL/HTTPServer_C',
     link: 'View source',
     bench: 'software',
+  },
+  {
+    slug: 'notas',
+    title: 'Notas',
+    kind: 'Post',
+    year: 'Current',
+    medium: 'Notes, mostly Spanish',
+    text: 'A public notebook: the notes I choose to share, as I write them.',
+    href: 'https://zumodeia.com/notas',
+    link: 'Read',
+    lang: 'es',
   },
   {
     slug: 'ui-ai',

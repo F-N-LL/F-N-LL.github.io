@@ -20,6 +20,10 @@ Parameters:
     Type: String
     Default: F-N-LL/F-N-LL.github.io
     Description: owner/repo allowed to deploy (main branch only).
+  NotesDomain:
+    Type: String
+    Default: notas-voz.vercel.app
+    Description: Vercel app (F-N-LL/notas-voz) that renders the shared notes at /notas.
   CreateGitHubOidcProvider:
     Type: String
     AllowedValues: ['true', 'false']
@@ -161,6 +165,23 @@ Resources:
             DomainName: !GetAtt Bucket.RegionalDomainName
             OriginAccessControlId: !GetAtt OriginAccess.Id
             S3OriginConfig: { OriginAccessIdentity: '' }
+          - Id: notes
+            DomainName: !Ref NotesDomain
+            CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2] }
+        # Shared notes come from the Vercel app. No origin request policy on purpose: cookies and
+        # query strings never reach it, and the Host header is the app's own.
+        CacheBehaviors:
+          - PathPattern: /notas*
+            TargetOriginId: notes
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # Managed-SecurityHeadersPolicy
+          - PathPattern: /_next/static/*
+            TargetOriginId: notes
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # Managed-SecurityHeadersPolicy
         DefaultCacheBehavior:
           TargetOriginId: site
           ViewerProtocolPolicy: redirect-to-https
