@@ -26,8 +26,9 @@ const sown = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => 
 // On the desktop the same sections are spread over two worlds and a computer:
 // the home planet (Garden, and the Workshop: the workbench, which keeps the
 // projects, software in its laptop and hardware on the bench, and a wall of
-// diplomas), the desktop inside the computer (Experience, one folder per job,
-// from src/data/work.ts) and the station in orbit (Posts, Links, Gallery).
+// diplomas and the drawing board, which opens the Gallery), the desktop inside
+// the computer (Experience, one folder per job, from src/data/work.ts) and the
+// station in orbit (Links, and the notes as posts; the essays are only in the index).
 export const flow: { section: string; slugs: string[] }[] = [
   { section: 'Projects', slugs: ['amon-din', 'riemann-paso-a-paso', 'precio-real', 'spiiik', 'ligero', 'new_dumb_iPhone', 'campanile', 'trackpad-curve', 'haskarm', 'dino_ML', 'HTTPServer_C'] },
   { section: 'Experience', slugs: ['tui', 'immune', 'afconsulting', 'fibsen', 'nuclio', 'mitx', 'uv', 'uned', 'sfl', 'caritas'] },
@@ -190,6 +191,7 @@ export const specimens: Specimen[] = [
     medium: 'Essay, English',
     text: 'Effective interfaces make complex models legible, build trust, and keep people in control.',
     href: 'https://www.linkedin.com/pulse/crucial-role-effective-ui-design-ai-applications-fenoll-',
+    place: 'Index',
     link: 'Read',
   },
   {
@@ -200,6 +202,7 @@ export const specimens: Specimen[] = [
     medium: 'Essay, Spanish',
     text: 'On the proxy routines we run for the meaning of everyday words, efficiency first among them.',
     href: 'https://es.linkedin.com/pulse/paradigmas-de-eficiencia-i-daniel-fenoll-castro',
+    place: 'Index',
     link: 'Read',
     lang: 'es',
   },
@@ -211,6 +214,7 @@ export const specimens: Specimen[] = [
     medium: 'Essay, Spanish',
     text: 'Burying the twentieth century: nature, and the nature of technology.',
     href: 'https://es.linkedin.com/pulse/enterrando-el-siglo-xx-la-naturaleza-y-de-tecnolog%C3%ADa-fenoll-castro',
+    place: 'Index',
     link: 'Read',
     lang: 'es',
   },
@@ -357,9 +361,9 @@ export const specimens: Specimen[] = [
     slug: 'drawings',
     title: 'Drawing board',
     kind: 'Drawing',
-    year: 'Soon',
+    year: 'Gallery',
     medium: 'Pencil, ink, paper',
-    text: 'Drawings will be pinned here.',
+    text: 'Photographs and drawings, pinned up.',
     place: 'Workshop',
   },
   {
@@ -425,9 +429,9 @@ export const cicerone = {
   tour: [
     { say: 'I’m the juice box of zumodeia. Let me show you round Daniel’s little universe.' },
     { say: 'This is the huerta: tomatoes, aubergines, courgettes, peppers, leeks and a lemon tree, each with its own notes as it grows.', at: 'Garden' },
-    { say: 'And the workshop. The projects live on the workbench: the software in the laptop, the hardware on the bench. Studies hang on the diploma wall.', at: 'Workshop' },
+    { say: 'And the workshop. The projects live on the workbench: the software in the laptop, the hardware on the bench. Studies hang on the diploma wall, pictures on the drawing board.', at: 'Workshop' },
     { say: 'Daniel’s jobs are inside the computer, a folder for each. Walk up to it and step in.', at: 'Workshop' },
-    { say: 'Posts, links and pictures are up on the station. The rocket on the launch pad takes you there.', at: 'Launch' },
+    { say: 'Up on the station are Daniel’s notes, scattered all over, with his links to one side. The rocket on the launch pad takes you there.', at: 'Launch' },
     { say: 'Click the ground to walk and drag to look around. A thing ringed in red opens with a click, or with Enter. Keys 1 to 5 jump between sections.' },
   ] as { say: string; at?: string }[],
   back: 'Welcome back! Press me for the tour again.',
@@ -436,14 +440,14 @@ export const cicerone = {
   },
   places: {
     Computer: 'Inside the computer: a folder for each job.',
-    Station: 'The station: posts, links and the gallery. The rocket takes you home.',
+    Station: 'The station: notes all over, links to one side. The rocket takes you home.',
     Home: 'Home again.',
   } as Record<string, string>,
   // On the phone the worlds pass by as you swipe; it names each one as it comes.
   phone: {
     intro: 'Hi, I’m Zumo! Swipe up to walk through Daniel’s universe.',
     pc: 'Inside the computer: a folder for each job.',
-    home: 'At home: the projects on the workbench, and the huerta.',
-    station: 'Up on the station: pictures and posts.',
+    home: 'At home: the projects on the workbench, the huerta and the pictures.',
+    station: 'Up on the station: the posts.',
   } as Record<string, string>,
 };
