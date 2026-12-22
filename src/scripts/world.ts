@@ -2,8 +2,8 @@
 // pigments, drawn through the same Bayer dither as the plates. Home is a
 // planet with the huerta, the workshop (the projects, the workbench, the
 // diploma wall and the computer, whose screen holds the work as a small
-// desktop of folders); a station in orbit, reached by rocket, keeps the posts, the links and
-// the gallery. The juice box stands at the top of the scene while the ground
+// desktop of folders); a station in orbit, reached by rocket, keeps the links, and the shared
+// notes scattered all over its hull. The juice box stands at the top of the scene while the ground
 // turns under it, and shows the visitor around.
 import {
   AdditiveBlending,
@@ -55,8 +55,9 @@ import { PIGMENTS } from '../data/pigments';
 import { play, setEngine, setSea } from './sound';
 import { openLab } from './lab';
 import { openPC, paintDesk } from './pc';
+import { notePlate, type Note } from './notes';
 
-export type WorldItem = { slug: string; title: string; kind: string; year: string; section: string; place?: string; room?: string; href?: string; link?: string; medium?: string; text?: string; bench?: 'software' | 'hardware' };
+export type WorldItem = { slug: string; title: string; kind: string; year: string; section: string; place?: string; room?: string; href?: string; link?: string; medium?: string; text?: string; lang?: string; bench?: 'software' | 'hardware' };
 export type WorldOptions = {
   root: HTMLElement;
   items: WorldItem[];
@@ -67,7 +68,7 @@ export type WorldOptions = {
   night: boolean;
   guide: { start: string; tour: { say: string; at?: string }[]; back: string; places: Record<string, string> };
 };
-export type World = { travel: (name: string) => void; zoomBy: (f: number) => void; setNight: (on: boolean) => void };
+export type World = { travel: (name: string) => void; zoomBy: (f: number) => void; setNight: (on: boolean) => void; addNotes: (notes: Note[]) => void };
 
 type Pigment = keyof typeof PIGMENTS;
 const hex = (k: Pigment) => new Color().setRGB(PIGMENTS[k][0] / 255, PIGMENTS[k][1] / 255, PIGMENTS[k][2] / 255, SRGBColorSpace);
@@ -99,7 +100,7 @@ const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 // Which districts stand on which world. Anything else lives at a pole.
 const WORLDS = {
   home: ['Garden', 'Workshop', 'Launch'],
-  station: ['Posts', 'Links', 'Gallery'],
+  station: ['Posts', 'Links'],
 };
 const SHOWN: Record<string, string> = { Launch: 'Launch pad' };
 // Districts of things rather than plates keep their own spacing.
@@ -107,6 +108,7 @@ const SPREAD: Record<string, { ring: number; arc: number }> = {
   Garden: { ring: 5.6, arc: 1.75 },
   Workshop: { ring: 6, arc: 1.2 },
   Launch: { ring: 3.4, arc: 0 },
+  Links: { ring: 3.6, arc: 1.4 }, // close together, to one side: the notes take the rest of the station
 };
 
 // ═══ The ground ═══
@@ -768,6 +770,7 @@ type Planet = {
   slot: number; // which place in the sky; -1 underfoot; -2 never in the sky
   chip: HTMLButtonElement;
   solids: Solid[];
+  plant: (i: number, dir: Vector3, plate: CanvasTexture) => void; // one more plate, anywhere on the ground
 };
 
 // Where the other world hangs, in screen space (overview, then seen from the ground).
@@ -971,7 +974,7 @@ export function mountWorld({ root, items, open, select, reduced, active, night: 
 
     // Spots: plates on stands, or things, each with a sign
     const all: Spot[] = [];
-    const makeSpot = (i: number, zi: number, a: number, z: District | null) => {
+    const makeSpot = (i: number, zi: number, a: number, z: Omit<District, 'section' | 'arc'> | null, plate?: CanvasTexture) => {
       const it = items[i];
       const build = BUILD[it.slug] as (() => Group) | undefined;
       let g: Group;
@@ -981,7 +984,7 @@ export function mountWorld({ root, items, open, select, reduced, active, night: 
         box3 = new Box3().setFromObject(g);
       } else {
         g = new Group();
-        const tex = loader.load(`/img/s-${it.slug}.png`);
+        const tex = plate ?? loader.load(`/img/s-${it.slug}.png`);
         tex.colorSpace = SRGBColorSpace;
         tex.magFilter = LinearFilter;
         tex.minFilter = LinearMipmapLinearFilter;
@@ -998,7 +1001,9 @@ export function mountWorld({ root, items, open, select, reduced, active, night: 
       b.type = 'button';
       b.className = 'w-tomb';
       b.innerHTML = `<span class="t"></span><span class="m"><span class="mt"></span><span class="k">Enter</span></span>`;
-      b.querySelector('.t')!.textContent = it.title;
+      const name = b.querySelector<HTMLElement>('.t')!;
+      name.textContent = it.title;
+      if (it.lang) name.lang = it.lang;
       b.querySelector('.mt')!.textContent = `${it.kind} · ${it.year}`;
       const scale = build ? 1.25 : 1;
       const spot: Spot = { i, dir: d, inward, right, g, hits, box: box3, card: !build, zone: zi, label: b, size: 0, scale, reach: build ? box3.max.z * scale + HERO_R + 0.5 : 2.2 };
@@ -1070,7 +1075,8 @@ export function mountWorld({ root, items, open, select, reduced, active, night: 
     chip.type = 'button';
     chip.className = 'w-zone caps';
     labels.append(chip);
-    return { name, look, R, group, sea, q: new Quaternion(), ds, height, spots: all, slot: -1, chip, solids };
+    const plant = (i: number, dir: Vector3, plate: CanvasTexture) => makeSpot(i, -1, 0, { dir, ...frameAt(dir), ring: 0 }, plate);
+    return { name, look, R, group, sea, q: new Quaternion(), ds, height, spots: all, slot: -1, chip, solids, plant };
   }
   const fliesMat = new PointsMaterial({ color: hex('ochre'), size: 0.07, transparent: true, opacity: 0, depthWrite: false });
 
@@ -1132,6 +1138,37 @@ export function mountWorld({ root, items, open, select, reduced, active, night: 
     placeOn(station, pod(k % 2 ? 'cream' : 'ochre'), z.dir, z.u, z.v, 0, z.ring + 3.2);
     placeOn(station, antenna(), z.dir, z.u, z.v, z.ring + 2.5, z.ring + 1.6);
   });
+
+  // The shared notes, oldest first: each takes the free ground nearest the
+  // posts, so they spread from there round the whole station and a new one
+  // leaves the others where they were. The links keep their floor.
+  function addNotes(notes: Note[]) {
+    const posts = station.ds.find((z) => z.section === 'Posts')!;
+    const gap = (a: Vector3, b: Vector3) => a.angleTo(b) * station.R;
+    const ground = Array.from({ length: 1500 }, (_, k) => {
+      const y = 1 - (2 * k + 1) / 1500;
+      const a = k * 2.39996;
+      const s = Math.sqrt(1 - y * y);
+      return new Vector3(Math.cos(a) * s, y, Math.sin(a) * s);
+    })
+      .filter((d) => gap(d, posts.dir) > 2.6 && gap(d, NORTH) > 5 && station.ds.every((z) => z === posts || gap(d, z.dir) > z.ring + 2.4))
+      // a little out of order, so they lie scattered rather than in rings
+      .map((d) => ({ d, far: gap(d, posts.dir) + hash(d.x, d.y, d.z) * 5 }))
+      .sort((a, b) => a.far - b.far)
+      .map(({ d }) => d);
+    [...notes]
+      .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id.localeCompare(b.id))
+      .forEach((note) => {
+        const free = (room: number) => ground.find((d) => station.solids.every((s) => gap(d, s.dir) > s.r + room));
+        // once the station fills up they stand closer together
+        const dir = free(4) ?? free(3) ?? free(2) ?? free(1.2);
+        if (!dir) return;
+        const date = new Date(`${note.fecha.slice(0, 10)}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        const i = items.push({ slug: `nota-${note.id}`, title: note.title, kind: 'Post', year: date, section: 'Posts', lang: 'es', href: `https://zumodeia.com/notas/${note.id}` }) - 1;
+        station.plant(i, dir, notePlate(note));
+      });
+    station.group.userData.aloft = undefined; // the new plates' shadows get sorted out with the rest
+  }
 
   // Clouds ride above the camera's path. They cast no shadow: they hang still
   // over the hero while the ground turns, so their shade would follow it about.
@@ -1900,7 +1937,8 @@ export function mountWorld({ root, items, open, select, reduced, active, night: 
       return face(s);
     }
     if (it.slug === 'workbench') return face(s, () => sitAtBench(s));
-    if (it.slug === 'diplomas') return face(s, showWall);
+    if (it.slug === 'diplomas') return face(s, showDiplomas);
+    if (it.slug === 'drawings') return face(s, showGallery);
     face(s, () => (it.room ? select(it.room) : open(s.i)));
   }
   // ── The workbench: hardware on the left, the laptop's software on the right ──
@@ -1992,42 +2030,46 @@ export function mountWorld({ root, items, open, select, reduced, active, night: 
     if (!hwView.hidden) return hwBack.click();
     standUp();
   });
-  // ── The diploma wall: studies and service, each opening its card ──
-  const wallUI = document.createElement('div');
-  wallUI.className = 'w-bench w-wall';
-  wallUI.hidden = true;
-  wallUI.setAttribute('role', 'dialog');
-  wallUI.setAttribute('aria-label', 'The diploma wall');
-  wallUI.innerHTML = `<p class="w-bench-t caps">The diploma wall</p><div class="w-bench-c"></div><button type="button" class="w-bench-x caps">Close${esc}</button>`;
-  root.append(wallUI);
-  items.forEach((it, i) => {
-    if (it.place !== 'Education') return;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'w-bench-o';
-    b.innerHTML = `<span class="caps"></span><b></b><em></em>`;
-    b.querySelector('span')!.textContent = `${it.kind === 'Service' ? 'Service' : 'Study'} · ${it.year}`;
-    b.querySelector('b')!.textContent = it.title;
-    b.addEventListener('click', () => {
-      hideWall();
-      open(i);
+  // ── The walls: the diplomas (studies and service) and the gallery at the drawing board, each piece opening its card ──
+  function wall(title: string, pieces: (it: WorldItem) => boolean, plates = false) {
+    const ui = document.createElement('div');
+    ui.className = 'w-bench w-wall';
+    ui.hidden = true;
+    ui.setAttribute('role', 'dialog');
+    ui.setAttribute('aria-label', title);
+    ui.innerHTML = `<p class="w-bench-t caps">${title}</p><div class="w-bench-c"></div><button type="button" class="w-bench-x caps">Close${esc}</button>`;
+    root.append(ui);
+    const hide = () => {
+      if (ui.hidden) return;
+      ui.hidden = true;
+      canvas.focus({ preventScroll: true });
+    };
+    items.forEach((it, i) => {
+      if (!pieces(it)) return;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'w-bench-o';
+      b.innerHTML = `${plates ? `<img src="/img/s-${it.slug}.png" width="80" height="100" alt="" />` : ''}<span class="caps"></span><b></b><em></em>`;
+      b.querySelector('span')!.textContent = `${it.kind} · ${it.year}`;
+      b.querySelector('b')!.textContent = it.title;
+      b.addEventListener('click', () => {
+        hide();
+        open(i);
+      });
+      ui.querySelector('.w-bench-c')!.append(b);
     });
-    wallUI.querySelector('.w-bench-c')!.append(b);
-  });
-  function showWall() {
-    wallUI.hidden = false;
-    wallUI.querySelector<HTMLButtonElement>('.w-bench-o')?.focus({ preventScroll: true });
+    ui.querySelector('.w-bench-x')!.addEventListener('click', hide);
+    ui.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') hide();
+    });
+    return () => {
+      ui.hidden = false;
+      ui.querySelector<HTMLButtonElement>('.w-bench-o')?.focus({ preventScroll: true });
+    };
   }
-  function hideWall() {
-    if (wallUI.hidden) return;
-    wallUI.hidden = true;
-    canvas.focus({ preventScroll: true });
-  }
-  wallUI.querySelector('.w-bench-x')!.addEventListener('click', hideWall);
-  wallUI.addEventListener('keydown', (e) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') hideWall();
-  });
+  const showDiplomas = wall('The diploma wall', (it) => it.place === 'Education');
+  const showGallery = wall('The gallery', (it) => it.section === 'Gallery', true);
   function jump(to: Planet, then?: Then) {
     if (to === cur || warp) return then?.();
     trip = null;
@@ -2113,6 +2155,10 @@ export function mountWorld({ root, items, open, select, reduced, active, night: 
     if (name === 'Computer') {
       if (cur === station) return fly(home, () => travel(name));
       return face(computerSpot, () => enterPC());
+    }
+    if (name === 'Gallery') {
+      if (cur === station) return fly(home, () => travel(name));
+      return face(spotOf('drawings'), showGallery);
     }
     const to = resolve(name);
     if (!to) return;
@@ -3401,6 +3447,7 @@ export function mountWorld({ root, items, open, select, reduced, active, night: 
 
   return {
     travel,
+    addNotes,
     zoomBy: (f: number) => {
       if (busy()) return;
       zoomGoal = Math.min(1, Math.max(0, zoomGoal + (f > 1 ? 0.25 : -0.25)));

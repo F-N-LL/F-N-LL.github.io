@@ -379,6 +379,7 @@ const layout = { COLS, ROWS, PANEL, rows: sectionRows.map((b) => ({ row: b.row, 
 
   <script>
     import type { World } from '../scripts/world';
+    import { loadNotes } from '../scripts/notes';
     import { play, setSound, soundOn, onSound, setSoundNight } from '../scripts/sound';
     type Item = {
       slug: string; title: string; kind: string; year: string; medium: string; text: string;
@@ -1282,6 +1283,8 @@ const layout = { COLS, ROWS, PANEL, rows: sectionRows.map((b) => ({ row: b.row, 
             active: () => (desktop.matches || document.body.classList.contains('phone-world')) && !document.body.classList.contains('modal') && indexEl.hidden,
             night: isNight(),
           });
+          // The station is whole without them: if the notes app is down, the Notas plate is still there.
+          loadNotes().then(world.addNotes, (e) => console.warn('Notes not loaded:', e));
         })
         .catch(() => {
           // the cabinet underneath simply stays; on a phone, the Flow takes over
@@ -1955,6 +1958,13 @@ const layout = { COLS, ROWS, PANEL, rows: sectionRows.map((b) => ({ row: b.row, 
     transition:
       border-color 0.2s,
       background-color 0.2s;
+  }
+  /* signs stay behind an open wall */
+  :global(.world:has(.w-wall:not([hidden])) .w-tomb) {
+    visibility: hidden;
+  }
+  :global(.w-bench-o img) {
+    image-rendering: pixelated;
   }
   :global(.w-bench-o span) {
     color: var(--dot);
